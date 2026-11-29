@@ -141,9 +141,13 @@ export async function listSites(accessToken: string): Promise<JiraSite[]> {
     throw new Error(`Atlassian site lookup failed (${response.status}). Check the app scopes.`);
   }
 
-  const data = (await response.json()) as { id?: string; url?: string; name?: string }[];
+  const body = (await response.json()) as unknown;
+  if (!Array.isArray(body)) {
+    throw new Error("Atlassian site lookup returned an unexpected response.");
+  }
+
   const sites: JiraSite[] = [];
-  for (const site of data) {
+  for (const site of body as { id?: string; url?: string; name?: string }[]) {
     if (!site.id) continue;
     sites.push({ id: site.id, url: site.url ?? "", name: site.name ?? site.id });
   }
