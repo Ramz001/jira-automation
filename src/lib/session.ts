@@ -19,7 +19,7 @@ export type Session = {
   siteId: string | null;
 };
 
-type TokenResponse = {
+export type TokenResponse = {
   access_token?: string;
   refresh_token?: string;
   expires_in?: number;
@@ -99,11 +99,14 @@ async function requestToken(body: Record<string, string>): Promise<TokenResponse
 /**
  * Exchanges an authorization code for tokens.
  * @param code Code returned by the Atlassian callback.
- * @param redirectUri Redirect URI registered for the app.
  * @returns The token response.
  */
-export async function exchangeCode(code: string, redirectUri: string): Promise<TokenResponse> {
-  return requestToken({ grant_type: "authorization_code", code, redirect_uri: redirectUri });
+export async function exchangeCode(code: string): Promise<TokenResponse> {
+  return requestToken({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: getEnv().atlassianRedirectUri,
+  });
 }
 
 /**
@@ -161,10 +164,13 @@ export async function getSession(): Promise<Session | null> {
 }
 
 /**
- * Returns the selected project site, or the first site as a fallback.
+ * Returns the selected project site.
  * @param session Current session.
- * @returns The active site, or null when the session has no sites.
+ * @returns The active site, or null when no site is selected yet.
  */
 export function activeSite(session: Session): JiraSite | null {
-  return session.sites.find((site) => site.id === session.siteId) ?? session.sites[0] ?? null;
+  if (session.siteId) {
+    return session.sites.find((site) => site.id === session.siteId) ?? null;
+  }
+  return session.sites.length === 1 ? session.sites[0] : null;
 }

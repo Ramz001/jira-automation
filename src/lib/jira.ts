@@ -64,6 +64,7 @@ export function adfToText(node: unknown): string {
 
   const current = node as AdfNode;
   if (typeof current.text === "string") return current.text;
+  if (current.type === "hardBreak") return "\n";
 
   const children = Array.isArray(current.content) ? current.content.map(adfToText).join("") : "";
   return BLOCK_NODES.has(current.type ?? "") ? `${children}\n` : children;
@@ -111,7 +112,7 @@ export async function loadIssue(
   issueKey: string,
   accessToken: string,
 ): Promise<IssueContext> {
-  const path = `/issue/${encodeURIComponent(issueKey)}`;
+  const path = `/issue/${encodeURIComponent(issueKey.trim())}`;
   const [issue, logs] = await Promise.all([
     jiraFetch<RawIssue>(
       cloudId,
