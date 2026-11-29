@@ -106,7 +106,8 @@ export function WorklogStudio({ sites, activeSiteId }: Props) {
         <div className="space-y-1">
           <h1 className="font-heading text-2xl font-semibold">Worklog writer</h1>
           <p className="text-muted-foreground text-sm">
-            Turn rough notes into three short sentences. Copy the result into the work-log Jira.
+            Turn rough notes into three or four short sentences. Copy the result into the work-log
+            Jira.
           </p>
         </div>
         <form action="/api/auth/logout" method="post">
