@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { adfToText, isIssueKey } from "../src/lib/adf.ts";
+import { jiraStatusError } from "../src/lib/errors.ts";
 import { seal, unseal } from "../src/lib/seal.ts";
 
 test("seal and unseal return the original text", () => {
@@ -50,4 +51,17 @@ test("isIssueKey accepts Jira keys only", () => {
   assert.equal(isIssueKey("ABC"), false);
   assert.equal(isIssueKey("ABC-"), false);
   assert.equal(isIssueKey("ABC 123"), false);
+});
+
+test("jiraStatusError keeps the status and gives a clear message", () => {
+  for (const status of [401, 403, 404]) {
+    const error = jiraStatusError(status);
+    assert.equal(error?.status, status);
+    assert.match(error?.message ?? "", /Jira /);
+  }
+});
+
+test("jiraStatusError leaves other statuses alone", () => {
+  assert.equal(jiraStatusError(200), null);
+  assert.equal(jiraStatusError(500), null);
 });

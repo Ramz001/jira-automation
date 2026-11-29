@@ -1,5 +1,5 @@
 import { adfToText } from "./adf";
-import { ApiError } from "./errors";
+import { jiraStatusError } from "./errors";
 
 export { adfToText, isIssueKey } from "./adf";
 
@@ -56,9 +56,8 @@ async function jiraFetch<T>(cloudId: string, path: string, accessToken: string):
     signal: AbortSignal.timeout(15_000),
   });
 
-  if (response.status === 401) {
-    throw new ApiError(401, "Jira rejected the access token. Connect again.");
-  }
+  const mapped = jiraStatusError(response.status);
+  if (mapped) throw mapped;
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
