@@ -3,6 +3,7 @@ import { getEnv } from "./env";
 import { seal, unseal } from "./seal";
 
 const COOKIE_NAME = "jira_session";
+export const OAUTH_STATE_COOKIE = "jira_oauth_state";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 const REFRESH_MARGIN_MS = 60_000;
 const MAX_COOKIE_LENGTH = 3800;
@@ -122,6 +123,31 @@ export function createSession(tokens: TokenResponse, sites: JiraSite[]): Session
     sites,
     siteId: sites.length === 1 ? sites[0].id : null,
   };
+}
+
+/**
+ * Lists the Jira sites the access token can open.
+ * @param accessToken Access token from the code exchange.
+ * @returns Sites with cloud id, display name, and base URL.
+ */
+export async function listSites(accessToken: string): Promise<JiraSite[]> {
+  const response = await fetch("https://api.atlassian.com/oauth/token/accessible-resources", {
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Atlassian site lookup failed (${response.status}). Check the app scopes.`);
+  }
+
+  const data = (await response.json()) as { id?: string; url?: string; name?: string }[];
+  const sites: JiraSite[] = [];
+  for (const site of data) {
+    if (!site.id) continue;
+    sites.push({ id: site.id, url: site.url ?? "", name: site.name ?? site.id });
+  }
+  return sites;
 }
 
 /**
