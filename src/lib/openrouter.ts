@@ -1,4 +1,5 @@
 import { getEnv } from "./env";
+import type { Bucket, IssueRef } from "./digest";
 import type { IssueContext } from "./jira";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
@@ -10,6 +11,12 @@ export type WorklogRequest = {
   notes: string;
   mode: WorklogMode;
   issue?: IssueContext | null;
+};
+
+export type DigestRequest = {
+  date: string;
+  buckets: Record<Bucket, IssueRef[]>;
+  extras: string[];
 };
 
 const SYSTEM_PROMPT = [
@@ -67,9 +74,6 @@ function normalise(raw: string): string {
  * @returns Plain text of 3 or 4 sentences.
  */
 export async function generateWorklog(request: WorklogRequest): Promise<string> {
-  const { openrouterApiKey } = getEnv();
-  const model = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_MODEL;
-
   const userPrompt = [
     request.issue ? issueBlock(request.issue) : "No issue is loaded.",
     "",
@@ -78,6 +82,56 @@ export async function generateWorklog(request: WorklogRequest): Promise<string> 
     "",
     modeInstruction(request.mode),
   ].join("\n");
+
+  return callModel(SYSTEM_PROMPT, userPrompt, 220);
+}
+
+const DIGEST_PROMPT = [
+  "You write one daily work log entry in English from a list of Jira facts.",
+  "Reply with 3 to 5 sentences of plain prose in the first person.",
+  "Name the issue keys, say what moved to testing, what is still in progress, and include any meeting or activity given with its duration.",
+  "Use only the facts given. Do not invent work, issues, or durations.",
+].join(" ");
+
+const BUCKET_LABELS: Record<Bucket, string> = {
+  devDone: "Moved to dev done",
+  movedInProgress: "Moved to in progress",
+  inProgress: "Still in progress",
+};
+
+/**
+ * Asks the model for one daily work log entry.
+ * @param request Date, the three issue buckets, and the chosen activities.
+ * @returns Plain text of 3 to 5 sentences.
+ */
+export async function generateDigest(request: DigestRequest): Promise<string> {
+  const lines = [`Date: ${request.date}`];
+
+  for (const bucket of ["devDone", "movedInProgress", "inProgress"] as const) {
+    const issues = request.buckets[bucket];
+    lines.push(`${BUCKET_LABELS[bucket]}: ${issues.length === 0 ? "none" : ""}`);
+    for (const issue of issues.slice(0, 15)) {
+      const parent = issue.parent ? ` (subtask of ${issue.parent.key})` : "";
+      lines.push(`- ${issue.key} ${clip(issue.summary, 160)}${parent}`);
+    }
+    if (issues.length > 15) lines.push(`- and ${issues.length - 15} more`);
+  }
+
+  lines.push(`Other activities: ${request.extras.length === 0 ? "none" : request.extras.join("; ")}`);
+
+  return callModel(DIGEST_PROMPT, lines.join("\n"), 300);
+}
+
+/**
+ * Sends one prompt to the model and returns the cleaned text.
+ * @param system System prompt.
+ * @param user User prompt.
+ * @param maxTokens Output budget.
+ * @returns Plain text with markdown noise removed.
+ */
+async function callModel(system: string, user: string, maxTokens: number): Promise<string> {
+  const { openrouterApiKey } = getEnv();
+  const model = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_MODEL;
 
   const response = await fetch(ENDPOINT, {
     method: "POST",
@@ -88,11 +142,11 @@ export async function generateWorklog(request: WorklogRequest): Promise<string> 
     body: JSON.stringify({
       model,
       messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
+        { role: "system", content: system },
+        { role: "user", content: user },
       ],
       temperature: 0.4,
-      max_tokens: 220,
+      max_tokens: maxTokens,
       reasoning: { enabled: false },
     }),
     cache: "no-store",

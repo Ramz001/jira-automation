@@ -1,0 +1,77 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { ApiError, requireSession, toErrorResponse } from "@/lib/api";
+import {
+  EXTRAS,
+  buildDigestJql,
+  parseDate,
+  toIssueRef,
+  type Bucket,
+  type IssueRef,
+} from "@/lib/digest";
+import { searchIssues } from "@/lib/jira";
+import { generateDigest } from "@/lib/openrouter";
+
+const BUCKETS: Bucket[] = ["devDone", "movedInProgress", "inProgress"];
+
+function statusList(variable: string, fallback: string): string[] {
+  return (process.env[variable]?.trim() || fallback)
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+function statusesFor(bucket: Bucket): string[] {
+  return bucket === "devDone"
+    ? statusList("JIRA_DEV_DONE_STATUSES", "AT Test")
+    : statusList("JIRA_IN_PROGRESS_STATUSES", "In Progress");
+}
+
+function readExtras(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const chosen = new Set(value.filter((item): item is string => typeof item === "string"));
+  return EXTRAS.filter((extra) => chosen.has(extra.id)).map((extra) => extra.text);
+}
+
+/**
+ * Loads one day of Jira activity and the work log text for it.
+ * @param request Body with `date` and the chosen `extras`.
+ * @returns The three buckets and the generated text.
+ */
+export async function POST(request: NextRequest) {
+  try {
+    const body = (await request.json().catch(() => ({}))) as { date?: unknown; extras?: unknown };
+    const date = typeof body.date === "string" ? parseDate(body.date) : null;
+    if (!date) throw new ApiError(400, "Choose a date such as 2026-11-20.");
+
+    const projectKey = process.env.JIRA_PROJECT_KEY?.trim();
+    if (!projectKey) {
+      throw new ApiError(500, "Set JIRA_PROJECT_KEY in .env.local to the project key.");
+    }
+    const scope = process.env.JIRA_SCOPE_JQL?.trim() || "assignee = currentUser()";
+
+    const { session, cloudId } = await requireSession();
+    const rows = await Promise.all(
+      BUCKETS.map((bucket) =>
+        searchIssues(
+          cloudId,
+          buildDigestJql({ projectKey, scope, statuses: statusesFor(bucket), bucket, date }),
+          session.accessToken,
+        ),
+      ),
+    );
+
+    const buckets = Object.fromEntries(
+      BUCKETS.map((bucket, index) => [
+        bucket,
+        rows[index].map(toIssueRef).filter((ref): ref is IssueRef => ref !== null),
+      ]),
+    ) as Record<Bucket, IssueRef[]>;
+
+    const extras = readExtras(body.extras);
+    const text = await generateDigest({ date, buckets, extras });
+
+    return NextResponse.json({ date, buckets, extras, text });
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
