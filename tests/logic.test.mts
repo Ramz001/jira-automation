@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { adfToText, isIssueKey } from "../src/lib/adf.ts";
-import { jiraStatusError } from "../src/lib/errors.ts";
+import {
+  buildDigestJql,
+  defaultExtras,
+  nextDay,
+  parseDate,
+  toIssueRef,
+  weekday,
+} from "../src/lib/digest.ts";
+import { describeJiraError, jiraStatusError } from "../src/lib/errors.ts";
 import { seal, unseal } from "../src/lib/seal.ts";
 import { packSession, unpackSession } from "../src/lib/session-codec.ts";
 
@@ -91,4 +99,102 @@ test("a session with forty sites still fits one cookie", () => {
 
   assert.ok(JSON.stringify(session).length > 3800);
   assert.ok(packSession(session, "secret").length < 3800);
+});
+
+test("parseDate accepts real days only", () => {
+  assert.equal(parseDate("2026-11-20"), "2026-11-20");
+  assert.equal(parseDate(" 2026-11-20 "), "2026-11-20");
+  assert.equal(parseDate("2026-02-30"), null);
+  assert.equal(parseDate("2026-13-01"), null);
+  assert.equal(parseDate("20-11-2026"), null);
+  assert.equal(parseDate("2026-11-1"), null);
+});
+
+test("nextDay rolls over months and years", () => {
+  assert.equal(nextDay("2026-11-20"), "2026-11-21");
+  assert.equal(nextDay("2026-11-30"), "2026-12-01");
+  assert.equal(nextDay("2026-12-31"), "2027-01-01");
+  assert.equal(nextDay("2028-02-28"), "2028-02-29");
+});
+
+test("the team call starts on only for Monday to Thursday", () => {
+  assert.equal(weekday("2026-11-23"), 1); // Monday
+  assert.deepEqual(defaultExtras("2026-11-23"), ["teamCall"]);
+  assert.deepEqual(defaultExtras("2026-11-26"), ["teamCall"]); // Thursday
+  assert.deepEqual(defaultExtras("2026-11-27"), []); // Friday
+  assert.deepEqual(defaultExtras("2026-11-28"), []); // Saturday
+});
+
+test("buildDigestJql quotes statuses and the date window", () => {
+  const jql = buildDigestJql({
+    projectKey: "ABC",
+    scope: "assignee = currentUser()",
+    statuses: ["AT Test", 'Odd "Name"'],
+    bucket: "devDone",
+    date: "2026-11-20",
+  });
+
+  assert.equal(
+    jql,
+    'project = "ABC" AND assignee = currentUser() AND (status CHANGED TO "AT Test" DURING ("2026-11-20", "2026-11-21") OR status CHANGED TO "Odd \\"Name\\"" DURING ("2026-11-20", "2026-11-21")) ORDER BY updated DESC',
+  );
+});
+
+test("buildDigestJql uses status IN for the in-progress bucket", () => {
+  const jql = buildDigestJql({
+    projectKey: "ABC",
+    scope: "",
+    statuses: ["In Progress", "In Review"],
+    bucket: "inProgress",
+    date: "2026-11-20",
+  });
+
+  assert.equal(
+    jql,
+    'project = "ABC" AND status IN ("In Progress", "In Review") ORDER BY updated DESC',
+  );
+});
+
+test("buildDigestJql refuses an empty status list", () => {
+  assert.throws(() =>
+    buildDigestJql({
+      projectKey: "ABC",
+      scope: "",
+      statuses: ["  "],
+      bucket: "devDone",
+      date: "2026-11-20",
+    }),
+  );
+});
+
+test("toIssueRef keeps the subtask parent", () => {
+  const ref = toIssueRef({
+    key: "ABC-12",
+    fields: {
+      summary: "Add the intake form",
+      status: { name: "AT Test" },
+      issuetype: { name: "Subtask" },
+      parent: { key: "ABC-10", fields: { summary: "Client intake" } },
+    },
+  });
+
+  assert.deepEqual(ref, {
+    key: "ABC-12",
+    summary: "Add the intake form",
+    issueType: "Subtask",
+    status: "AT Test",
+    parent: { key: "ABC-10", summary: "Client intake" },
+  });
+  assert.equal(toIssueRef({}), null);
+  assert.equal(toIssueRef(null), null);
+});
+
+test("describeJiraError prefers the Jira message", () => {
+  assert.equal(
+    describeJiraError(
+      '{"errorMessages":["The value \'AT Test\' does not exist for the field \'status\'."]}',
+    ),
+    "The value 'AT Test' does not exist for the field 'status'.",
+  );
+  assert.equal(describeJiraError("plain text"), "plain text");
 });

@@ -23,3 +23,24 @@ export function jiraStatusError(status: number): ApiError | null {
   }
   return null;
 }
+
+/**
+ * Pulls the usable sentence out of a Jira error body.
+ * @param detail Raw response text.
+ * @returns The Jira message, or the text cut short.
+ */
+export function describeJiraError(detail: string): string {
+  try {
+    const parsed = JSON.parse(detail) as { errorMessages?: unknown; errors?: unknown };
+    if (Array.isArray(parsed.errorMessages) && parsed.errorMessages.length > 0) {
+      return parsed.errorMessages.join(" ");
+    }
+    if (parsed.errors && typeof parsed.errors === "object") {
+      const messages = Object.values(parsed.errors as Record<string, string>);
+      if (messages.length > 0) return messages.join(" ");
+    }
+  } catch {
+    // Not JSON, so fall through to the raw text.
+  }
+  return detail.slice(0, 200);
+}
