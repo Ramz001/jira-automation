@@ -1,5 +1,6 @@
 const API_ROOT = "https://api.atlassian.com/ex/jira";
 const ISSUE_KEY_PATTERN = /^[A-Z][A-Z0-9_]*-[0-9]+$/;
+const WORKLOG_LIMIT = 20;
 
 const BLOCK_NODES = new Set([
   "paragraph",
@@ -28,6 +29,7 @@ type RawIssue = {
 };
 
 type WorklogPage = {
+  total?: number;
   worklogs?: {
     started?: string;
     timeSpent?: string;
@@ -65,6 +67,7 @@ export function adfToText(node: unknown): string {
   const current = node as AdfNode;
   if (typeof current.text === "string") return current.text;
   if (current.type === "hardBreak") return "\n";
+  if (current.type === "mention") return `@${String(current.attrs?.text ?? "")}`;
 
   const children = Array.isArray(current.content) ? current.content.map(adfToText).join("") : "";
   return BLOCK_NODES.has(current.type ?? "") ? `${children}\n` : children;
@@ -100,6 +103,26 @@ async function jiraFetch<T>(cloudId: string, path: string, accessToken: string):
   return (await response.json()) as T;
 }
 
+/** Jira returns worklogs oldest first, so a full first page means the newest entries sit on the last page. */
+async function loadLatestWorklogs(
+  cloudId: string,
+  issuePath: string,
+  accessToken: string,
+  firstPage: WorklogPage,
+): Promise<NonNullable<WorklogPage["worklogs"]>> {
+  const total = firstPage.total ?? 0;
+  const received = firstPage.worklogs?.length ?? 0;
+  if (total <= received) return firstPage.worklogs ?? [];
+
+  const startAt = Math.max(0, total - WORKLOG_LIMIT);
+  const lastPage = await jiraFetch<WorklogPage>(
+    cloudId,
+    `${issuePath}/worklog?startAt=${startAt}&maxResults=${WORKLOG_LIMIT}`,
+    accessToken,
+  );
+  return lastPage.worklogs ?? [];
+}
+
 /**
  * Loads the issue fields and recent worklogs that give the model context.
  * @param cloudId Cloud id of the project Jira.
@@ -112,15 +135,17 @@ export async function loadIssue(
   issueKey: string,
   accessToken: string,
 ): Promise<IssueContext> {
-  const path = `/issue/${encodeURIComponent(issueKey.trim())}`;
-  const [issue, logs] = await Promise.all([
+  const path = `/issue/${encodeURIComponent(issueKey)}`;
+  const [issue, firstPage] = await Promise.all([
     jiraFetch<RawIssue>(
       cloudId,
       `${path}?fields=summary,status,issuetype,description`,
       accessToken,
     ),
-    jiraFetch<WorklogPage>(cloudId, `${path}/worklog?maxResults=20`, accessToken),
+    jiraFetch<WorklogPage>(cloudId, `${path}/worklog?maxResults=${WORKLOG_LIMIT}`, accessToken),
   ]);
+
+  const logs = await loadLatestWorklogs(cloudId, path, accessToken, firstPage);
 
   return {
     key: issue.key,
@@ -129,7 +154,7 @@ export async function loadIssue(
     status: issue.fields?.status?.name ?? "",
     statusCategory: issue.fields?.status?.statusCategory?.key ?? "indeterminate",
     description: collapse(adfToText(issue.fields?.description)),
-    worklogs: (logs.worklogs ?? [])
+    worklogs: logs
       .slice()
       .reverse()
       .map((log) => ({

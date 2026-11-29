@@ -7,6 +7,8 @@ const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 const REFRESH_MARGIN_MS = 60_000;
 const MAX_COOKIE_LENGTH = 3800;
 
+let pendingRefresh: Promise<Session> | null = null;
+
 export type JiraSite = { id: string; url: string; name: string };
 
 export type Session = {
@@ -19,7 +21,7 @@ export type Session = {
   siteId: string | null;
 };
 
-export type TokenResponse = {
+type TokenResponse = {
   access_token?: string;
   refresh_token?: string;
   expires_in?: number;
@@ -99,14 +101,11 @@ async function requestToken(body: Record<string, string>): Promise<TokenResponse
 /**
  * Exchanges an authorization code for tokens.
  * @param code Code returned by the Atlassian callback.
+ * @param redirectUri Redirect URI registered for the app.
  * @returns The token response.
  */
-export async function exchangeCode(code: string): Promise<TokenResponse> {
-  return requestToken({
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: getEnv().atlassianRedirectUri,
-  });
+export async function exchangeCode(code: string, redirectUri: string): Promise<TokenResponse> {
+  return requestToken({ grant_type: "authorization_code", code, redirect_uri: redirectUri });
 }
 
 /**
@@ -158,19 +157,21 @@ export async function getSession(): Promise<Session | null> {
   if (!session) return null;
   if (session.expiresAt - Date.now() > REFRESH_MARGIN_MS) return session;
 
-  const refreshed = await refreshSession(session);
+  // Atlassian rotates the refresh token, so parallel requests must share one refresh.
+  pendingRefresh ??= refreshSession(session).finally(() => {
+    pendingRefresh = null;
+  });
+
+  const refreshed = await pendingRefresh;
   await writeSession(refreshed);
   return refreshed;
 }
 
 /**
- * Returns the selected project site.
+ * Returns the selected project site, or the first site as a fallback.
  * @param session Current session.
- * @returns The active site, or null when no site is selected yet.
+ * @returns The active site, or null when the session has no sites.
  */
 export function activeSite(session: Session): JiraSite | null {
-  if (session.siteId) {
-    return session.sites.find((site) => site.id === session.siteId) ?? null;
-  }
-  return session.sites.length === 1 ? session.sites[0] : null;
+  return session.sites.find((site) => site.id === session.siteId) ?? session.sites[0] ?? null;
 }
