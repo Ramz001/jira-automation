@@ -1,3 +1,5 @@
+import { ApiError } from "./errors";
+
 const API_ROOT = "https://api.atlassian.com/ex/jira";
 const ISSUE_KEY_PATTERN = /^[A-Z][A-Z0-9_]*-[0-9]+$/;
 const WORKLOG_LIMIT = 20;
@@ -93,6 +95,10 @@ async function jiraFetch<T>(cloudId: string, path: string, accessToken: string):
     cache: "no-store",
     signal: AbortSignal.timeout(15_000),
   });
+
+  if (response.status === 401) {
+    throw new ApiError(401, "Jira rejected the access token. Connect again.");
+  }
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
