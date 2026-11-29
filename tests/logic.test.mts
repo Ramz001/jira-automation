@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { adfToText, isIssueKey } from "../src/lib/adf.ts";
 import { jiraStatusError } from "../src/lib/errors.ts";
 import { seal, unseal } from "../src/lib/seal.ts";
+import { packSession, unpackSession } from "../src/lib/session-codec.ts";
 
 test("seal and unseal return the original text", () => {
   const sealed = seal("hello", "secret");
@@ -64,4 +66,29 @@ test("jiraStatusError keeps the status and gives a clear message", () => {
 test("jiraStatusError leaves other statuses alone", () => {
   assert.equal(jiraStatusError(200), null);
   assert.equal(jiraStatusError(500), null);
+});
+
+test("packSession round-trips a session", () => {
+  const session = { accessToken: "t", refreshToken: "r", expiresAt: 1, sites: [], siteId: null };
+
+  assert.deepEqual(unpackSession(packSession(session, "secret"), "secret"), session);
+  assert.equal(unpackSession(packSession(session, "secret"), "other"), null);
+});
+
+test("unpackSession still reads an uncompressed cookie", () => {
+  const session = { accessToken: "t" };
+
+  assert.deepEqual(unpackSession(seal(JSON.stringify(session), "secret"), "secret"), session);
+});
+
+test("a session with forty sites still fits one cookie", () => {
+  const token = randomBytes(975).toString("base64url"); // about 1300 chars, like a real token
+  const sites = Array.from({ length: 40 }, (_, index) => ({
+    id: `site-${index}`,
+    name: `Site ${index}`,
+  }));
+  const session = { accessToken: token, refreshToken: token, expiresAt: 1, sites, siteId: null };
+
+  assert.ok(JSON.stringify(session).length > 3800);
+  assert.ok(packSession(session, "secret").length < 3800);
 });

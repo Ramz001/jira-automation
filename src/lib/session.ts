@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { getEnv } from "./env";
-import { seal, unseal } from "./seal";
+import { packSession, unpackSession } from "./session-codec";
 
 const COOKIE_NAME = "jira_session";
 export const OAUTH_STATE_COOKIE = "jira_oauth_state";
@@ -10,7 +10,7 @@ const MAX_COOKIE_LENGTH = 3800;
 
 let pendingRefresh: Promise<Session> | null = null;
 
-export type JiraSite = { id: string; url: string; name: string };
+export type JiraSite = { id: string; name: string };
 
 export type Session = {
   accessToken: string;
@@ -39,14 +39,7 @@ export async function readSession(): Promise<Session | null> {
   const raw = (await cookies()).get(COOKIE_NAME)?.value;
   if (!raw) return null;
 
-  const json = unseal(raw, getEnv().sessionSecret);
-  if (!json) return null;
-
-  try {
-    return JSON.parse(json) as Session;
-  } catch {
-    return null;
-  }
+  return unpackSession<Session>(raw, getEnv().sessionSecret);
 }
 
 /**
@@ -55,10 +48,10 @@ export async function readSession(): Promise<Session | null> {
  * @param session Session to persist.
  */
 export async function writeSession(session: Session): Promise<void> {
-  const value = seal(JSON.stringify(session), getEnv().sessionSecret);
-  // shortcut: one cookie must stay below 4 KB; a second Atlassian account would need splitting.
+  const value = packSession(session, getEnv().sessionSecret);
+  // shortcut: one cookie must stay below 4 KB; deflating first keeps it there for many sites.
   if (value.length > MAX_COOKIE_LENGTH) {
-    throw new Error("Session cookie is too large. Connect fewer Jira sites.");
+    throw new Error(`Session cookie is too large (${value.length} chars). Connect again.`);
   }
 
   (await cookies()).set(COOKIE_NAME, value, {
@@ -147,9 +140,9 @@ export async function listSites(accessToken: string): Promise<JiraSite[]> {
   }
 
   const sites: JiraSite[] = [];
-  for (const site of body as { id?: string; url?: string; name?: string }[]) {
+  for (const site of body as { id?: string; name?: string }[]) {
     if (!site.id) continue;
-    sites.push({ id: site.id, url: site.url ?? "", name: site.name ?? site.id });
+    sites.push({ id: site.id, name: site.name ?? site.id });
   }
   return sites;
 }
