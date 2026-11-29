@@ -51,7 +51,7 @@ async function readBody(request: NextRequest): Promise<GenerateBody> {
   } catch {
     throw new ApiError(400, "The request body must be JSON.");
   }
-  if (!parsed || typeof parsed !== "object") {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new ApiError(400, "The request body must be a JSON object.");
   }
   return parsed as GenerateBody;
