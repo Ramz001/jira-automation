@@ -19,7 +19,10 @@ export function jiraStatusError(status: number): ApiError | null {
     return new ApiError(403, "Jira denied access to this issue. Check the app permissions.");
   }
   if (status === 404) {
-    return new ApiError(404, "Jira could not find this issue. Check the key, or ask for access.");
+    return new ApiError(
+      404,
+      "Jira returned not found. Check the issue key, the project key, and your access.",
+    );
   }
   return null;
 }

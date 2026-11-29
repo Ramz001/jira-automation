@@ -39,7 +39,11 @@ function readExtras(value: unknown): string[] {
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json().catch(() => ({}))) as { date?: unknown; extras?: unknown };
+    const body = (await request.json().catch(() => ({}))) as {
+      date?: unknown;
+      extras?: unknown;
+      site?: unknown;
+    };
     const date = typeof body.date === "string" ? parseDate(body.date) : null;
     if (!date) throw new ApiError(400, "Choose a date such as 2026-11-20.");
 
@@ -49,7 +53,8 @@ export async function POST(request: NextRequest) {
     }
     const scope = process.env.JIRA_SCOPE_JQL?.trim() || "assignee = currentUser()";
 
-    const { session, cloudId } = await requireSession();
+    const site = typeof body.site === "string" && body.site ? body.site : undefined;
+    const { session, cloudId } = await requireSession(site);
     const rows = await Promise.all(
       BUCKETS.map((bucket) =>
         searchIssues(
