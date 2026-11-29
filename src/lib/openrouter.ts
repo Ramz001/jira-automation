@@ -1,17 +1,8 @@
 import { getEnv } from "./env";
 import type { Bucket, IssueRef } from "./digest";
-import type { IssueContext } from "./jira";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017";
-
-export type WorklogMode = "completed" | "in_progress";
-
-export type WorklogRequest = {
-  notes: string;
-  mode: WorklogMode;
-  issue?: IssueContext | null;
-};
 
 export type DigestRequest = {
   date: string;
@@ -19,43 +10,12 @@ export type DigestRequest = {
   extras: string[];
 };
 
-const SYSTEM_PROMPT = [
-  "You write short Jira worklog comments in English.",
-  "Reply with 3 or 4 sentences of plain prose in the first person.",
-  "Do not use markdown, bullet points, headings, or quotation marks.",
-  "State concrete actions and results, and use only the facts given.",
-].join(" ");
-
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
-function modeInstruction(mode: WorklogMode): string {
-  return mode === "completed"
-    ? "The work is finished. Use the past simple tense."
-    : "The work is still in progress. Use the present perfect or present continuous tense. Do not claim completion.";
-}
-
-function issueBlock(issue: IssueContext): string {
-  const lines = [
-    `Issue: ${issue.key} - ${issue.summary}`,
-    `Type: ${issue.issueType}`,
-    `Status: ${issue.status} (${issue.statusCategory})`,
-  ];
-
-  if (issue.description) lines.push(`Description: ${clip(issue.description, 1500)}`);
-
-  if (issue.worklogs.length > 0) {
-    lines.push("Recent worklogs:");
-    for (const log of issue.worklogs.slice(0, 5)) {
-      lines.push(`- ${log.started.slice(0, 10)} (${log.timeSpent}): ${clip(log.text, 400) || "(no comment)"}`);
-    }
-  }
-  return lines.join("\n");
-}
-
 /** Removes markdown noise so the result can be pasted as a worklog comment. */
-// shortcut: sentence count is prompt-enforced only; add a retry if 5+ sentences become common.
+// shortcut: sentence count is prompt-enforced only; add a retry if a long entry becomes common.
 function normalise(raw: string): string {
   return raw
     .replace(/```[\s\S]*?```/g, " ")
@@ -66,24 +26,6 @@ function normalise(raw: string): string {
     .trim()
     .replace(/^["“]|["”]$/g, "")
     .trim();
-}
-
-/**
- * Asks the model for a short worklog comment.
- * @param request Notes, target mode, and optional issue context.
- * @returns Plain text of 3 or 4 sentences.
- */
-export async function generateWorklog(request: WorklogRequest): Promise<string> {
-  const userPrompt = [
-    request.issue ? issueBlock(request.issue) : "No issue is loaded.",
-    "",
-    "What I did (rough notes):",
-    request.notes.trim(),
-    "",
-    modeInstruction(request.mode),
-  ].join("\n");
-
-  return callModel(SYSTEM_PROMPT, userPrompt, 220);
 }
 
 const DIGEST_PROMPT = [

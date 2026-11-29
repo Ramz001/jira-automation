@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
-import { adfToText, isIssueKey } from "../src/lib/adf.ts";
 import {
   buildDigestJql,
   defaultExtras,
@@ -29,38 +28,6 @@ test("unseal rejects a changed token", () => {
   const flipped = sealed[10] === "A" ? "B" : "A";
   const tampered = `${sealed.slice(0, 10)}${flipped}${sealed.slice(11)}`;
   assert.equal(unseal(tampered, "secret"), null);
-});
-
-test("adfToText keeps paragraphs, hard breaks, and mentions", () => {
-  const doc = {
-    type: "doc",
-    content: [
-      {
-        type: "paragraph",
-        content: [
-          { type: "text", text: "Line one" },
-          { type: "hardBreak" },
-          { type: "text", text: "Line two" },
-        ],
-      },
-      { type: "paragraph", content: [{ type: "mention", attrs: { text: "Mia" } }] },
-    ],
-  };
-
-  assert.equal(adfToText(doc), "Line one\nLine two\n@Mia\n");
-});
-
-test("adfToText returns an empty string when there is no content", () => {
-  assert.equal(adfToText(undefined), "");
-  assert.equal(adfToText(null), "");
-});
-
-test("isIssueKey accepts Jira keys only", () => {
-  assert.equal(isIssueKey("ABC-123"), true);
-  assert.equal(isIssueKey("abc-1"), true);
-  assert.equal(isIssueKey("ABC"), false);
-  assert.equal(isIssueKey("ABC-"), false);
-  assert.equal(isIssueKey("ABC 123"), false);
 });
 
 test("jiraStatusError keeps the status and gives a clear message", () => {
