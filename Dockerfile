@@ -10,9 +10,10 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# Standalone needs the folder to exist even when the app ships no static assets.
 RUN mkdir -p public
 RUN npm run build
+# Copy the static assets into the standalone bundle so the runner needs one path only.
+RUN cp -r public .next/standalone/public
 
 FROM node:24-alpine AS runner
 WORKDIR /app
@@ -22,7 +23,6 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0
 RUN addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 nextjs
-COPY --from=build /app/public ./public
 COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
 USER nextjs
