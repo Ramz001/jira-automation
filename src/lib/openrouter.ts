@@ -87,9 +87,9 @@ export async function generateWorklog(request: WorklogRequest): Promise<string> 
 }
 
 const DIGEST_PROMPT = [
-  "You write one daily work log entry in English from a list of Jira facts.",
-  "Reply with 3 to 5 sentences of plain prose in the first person.",
-  "Name the issue keys, say what moved to testing, what is still in progress, and include any meeting or activity given with its duration.",
+  "You write one short daily work log entry in English from a list of Jira facts.",
+  "Keep it professional and concise: 2 to 3 sentences, no filler words, no restating the date.",
+  "Name the issue keys, say what moved to testing and what is still in progress, and include any activity given with its duration.",
   "Use only the facts given. Do not invent work, issues, or durations.",
 ].join(" ");
 
@@ -102,7 +102,7 @@ const BUCKET_LABELS: Record<Bucket, string> = {
 /**
  * Asks the model for one daily work log entry.
  * @param request Date, the three issue buckets, and the chosen activities.
- * @returns Plain text of 3 to 5 sentences.
+ * @returns Plain text of 2 or 3 sentences.
  */
 export async function generateDigest(request: DigestRequest): Promise<string> {
   const lines = [`Date: ${request.date}`];
@@ -119,7 +119,7 @@ export async function generateDigest(request: DigestRequest): Promise<string> {
 
   lines.push(`Other activities: ${request.extras.length === 0 ? "none" : request.extras.join("; ")}`);
 
-  return callModel(DIGEST_PROMPT, lines.join("\n"), 300);
+  return callModel(DIGEST_PROMPT, lines.join("\n"), 200);
 }
 
 /**

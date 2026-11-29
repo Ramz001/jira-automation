@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { ConnectCard } from "@/components/connect-card";
 import { DailyDigest } from "@/components/daily-digest";
-import { WorklogStudio } from "@/components/worklog-studio";
 import { Skeleton } from "@/components/ui/skeleton";
 import { readSession } from "@/lib/session";
 
@@ -23,10 +22,5 @@ async function HomeContent({ searchParams }: Props) {
 
   if (!session) return <ConnectCard error={error} />;
 
-  return (
-    <>
-      <DailyDigest sites={session.sites} activeSiteId={session.siteId} />
-      <WorklogStudio sites={session.sites} activeSiteId={session.siteId} />
-    </>
-  );
+  return <DailyDigest sites={session.sites} activeSiteId={session.siteId} />;
 }
