@@ -119,6 +119,16 @@ export function buildDigestJql(query: DigestQuery): string {
 }
 
 /**
+ * Drops issues that already belong to another bucket.
+ * @param issues Issues to filter.
+ * @param exclude Keys to leave out.
+ * @returns The issues that carry none of those keys.
+ */
+export function withoutKeys(issues: IssueRef[], exclude: Set<string>): IssueRef[] {
+  return issues.filter((issue) => !exclude.has(issue.key));
+}
+
+/**
  * Maps one search row to the small shape the digest needs.
  * @param row Row from `/rest/api/3/search/jql`.
  * @returns The issue reference, or null when the row has no key.

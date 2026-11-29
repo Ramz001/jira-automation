@@ -8,6 +8,7 @@ import {
   parseDate,
   toIssueRef,
   weekday,
+  withoutKeys,
 } from "../src/lib/digest.ts";
 import { describeJiraError, jiraStatusError } from "../src/lib/errors.ts";
 import { seal, unseal } from "../src/lib/seal.ts";
@@ -131,6 +132,24 @@ test("buildDigestJql refuses an empty status list", () => {
       bucket: "devDone",
       date: "2026-11-20",
     }),
+  );
+});
+
+test("withoutKeys keeps a bucket free of issues listed elsewhere", () => {
+  const moved = [
+    { key: "ABC-1", summary: "One", issueType: "Task", status: "In Progress" },
+    { key: "ABC-2", summary: "Two", issueType: "Task", status: "In Progress" },
+  ];
+  const still = [
+    { key: "ABC-2", summary: "Two", issueType: "Task", status: "In Progress" },
+    { key: "ABC-3", summary: "Three", issueType: "Task", status: "In Progress" },
+  ];
+
+  const remaining = withoutKeys(still, new Set(moved.map((issue) => issue.key)));
+
+  assert.deepEqual(
+    remaining.map((issue) => issue.key),
+    ["ABC-3"],
   );
 });
 

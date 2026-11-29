@@ -10,6 +10,8 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# Standalone needs the folder to exist even when the app ships no static assets.
+RUN mkdir -p public
 RUN npm run build
 
 FROM node:24-alpine AS runner

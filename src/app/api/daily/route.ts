@@ -5,6 +5,7 @@ import {
   buildDigestJql,
   parseDate,
   toIssueRef,
+  withoutKeys,
   type Bucket,
   type IssueRef,
 } from "@/lib/digest";
@@ -39,11 +40,15 @@ function readExtras(value: unknown): string[] {
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json().catch(() => ({}))) as {
+    const body = (await request.json().catch(() => null)) as {
       date?: unknown;
       extras?: unknown;
       site?: unknown;
-    };
+    } | null;
+    if (!body || typeof body !== "object") {
+      throw new ApiError(400, "The request body must be a JSON object.");
+    }
+
     const date = typeof body.date === "string" ? parseDate(body.date) : null;
     if (!date) throw new ApiError(400, "Choose a date such as 2026-11-20.");
 
@@ -71,6 +76,12 @@ export async function POST(request: NextRequest) {
         rows[index].map(toIssueRef).filter((ref): ref is IssueRef => ref !== null),
       ]),
     ) as Record<Bucket, IssueRef[]>;
+
+    // An issue that moved to in progress today also matches "still in progress", so list it once.
+    buckets.inProgress = withoutKeys(
+      buckets.inProgress,
+      new Set(buckets.movedInProgress.map((issue) => issue.key)),
+    );
 
     const extras = readExtras(body.extras);
     const text = await generateDigest({ date, buckets, extras });
