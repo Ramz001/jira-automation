@@ -127,4 +127,11 @@
   html {
     @apply font-sans;
   }
+  /* Buttons and button roles look clickable; disabled ones stay inert. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled),
+  [role="menuitem"]:not([data-disabled]),
+  [role="option"]:not([data-disabled]) {
+    cursor: pointer;
+  }
 }
