@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { cookieOptions } from "./cookies";
 import { getEnv } from "./env";
 import { packSession, unpackSession } from "./session-codec";
 
@@ -24,13 +25,7 @@ export async function readSettings(): Promise<Settings> {
  */
 export async function writeSettings(settings: Settings): Promise<void> {
   const value = packSession(settings, getEnv().sessionSecret);
-  (await cookies()).set(COOKIE_NAME, value, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: MAX_AGE_SECONDS,
-  });
+  (await cookies()).set(COOKIE_NAME, value, cookieOptions(MAX_AGE_SECONDS));
 }
 
 /**

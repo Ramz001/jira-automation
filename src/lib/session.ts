@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { cookieOptions } from "./cookies";
 import { getEnv } from "./env";
 import { packSession, unpackSession } from "./session-codec";
 
@@ -54,13 +55,7 @@ export async function writeSession(session: Session): Promise<void> {
     throw new Error(`Session cookie is too large (${value.length} chars). Connect again.`);
   }
 
-  (await cookies()).set(COOKIE_NAME, value, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: MAX_AGE_SECONDS,
-  });
+  (await cookies()).set(COOKIE_NAME, value, cookieOptions(MAX_AGE_SECONDS));
 }
 
 /** Deletes the session cookie. */

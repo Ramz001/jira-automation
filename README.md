@@ -77,6 +77,10 @@ The three lists are: what moved to dev done, what moved to in progress, and what
 
 The image builds Next.js in standalone mode and runs it as a non-root user. The environment is read when the container starts, so after editing `.env` run `docker compose up -d --force-recreate`. Nothing is stored inside the container: sessions live in the encrypted cookie, so a restart keeps you connected as long as `SESSION_SECRET` does not change. `.dockerignore` keeps `.env` out of the build context, so secrets never enter an image layer.
 
+## HTTPS
+
+In production both the session and the settings cookie are marked `Secure`, so the app must be served over HTTPS. Terminate TLS at the host or proxy in front of it (Vercel, nginx, Caddy) and set `APP_URL` to the `https://` origin. Browsers treat `http://localhost` as secure, so local Docker on `http://localhost:3000` keeps working, but a LAN address such as `http://192.168.1.5:3000` does not: the browser drops the cookies and you return to the connect screen. `npm run dev` stays on plain HTTP.
+
 ## Scripts
 
 | Script          | Purpose                       |
