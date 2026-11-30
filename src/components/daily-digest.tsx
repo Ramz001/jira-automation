@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CalendarIcon, ClipboardCopyIcon, RotateCcwIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +32,12 @@ const BUCKET_LABELS: Record<Bucket, string> = {
   inProgress: "Still in progress",
 };
 
+const BUCKET_DOTS: Record<Bucket, string> = {
+  devDone: "bg-emerald-500",
+  movedInProgress: "bg-sky-500",
+  inProgress: "bg-amber-500",
+};
+
 const BUCKETS: Bucket[] = ["devDone", "movedInProgress", "inProgress"];
 
 /** Today in the browser time zone, formatted as `YYYY-MM-DD`. */
@@ -39,6 +46,31 @@ function today(): string {
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
   return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Turns `2026-11-20` into `Friday, 20 November 2026`.
+ * @param value Date in `YYYY-MM-DD`.
+ * @returns The readable date, or the input when it does not parse.
+ */
+function formatDate(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return value;
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(year, month - 1, day));
+}
+
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function totalIssues(digest: Digest): number {
+  return BUCKETS.reduce((total, bucket) => total + digest.buckets[bucket].length, 0);
 }
 
 export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
@@ -114,6 +146,8 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
     }
   }
 
+  const total = digest ? totalIssues(digest) : 0;
+
   return (
     <div className="flex flex-col gap-4">
       <Card>
@@ -132,7 +166,8 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
                 type="date"
                 value={date}
                 onChange={(event) => chooseDate(event.target.value)}
-                className="w-44"
+                disabled={loading}
+                className="w-40"
               />
             </div>
             <div className="space-y-1.5">
@@ -144,7 +179,8 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
                   onChange={(event) => setKeyInput(event.target.value.toUpperCase())}
                   placeholder="ABC"
                   maxLength={10}
-                  className="w-28 uppercase"
+                  disabled={loading}
+                  className="w-24 uppercase"
                 />
                 <Button
                   type="button"
@@ -180,13 +216,20 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
                 </Select>
               </div>
             ) : null}
-            <Button type="button" onClick={load} disabled={loading || !savedKey}>
+            <Button
+              type="button"
+              onClick={load}
+              disabled={loading || !savedKey}
+              className="w-full sm:ml-auto sm:w-auto"
+            >
               {loading ? "Loading…" : digest ? "Reload day" : "Load day"}
             </Button>
           </div>
 
-          <div className="space-y-1.5">
-            <Label>Also include</Label>
+          <div className="space-y-2">
+            <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+              Include
+            </Label>
             <div className="flex flex-wrap gap-2">
               {EXTRAS.map((extra) => {
                 const active = extras.includes(extra.id);
@@ -198,6 +241,7 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
                     variant={active ? "default" : "outline"}
                     aria-pressed={active}
                     onClick={() => toggleExtra(extra.id)}
+                    disabled={loading}
                   >
                     {extra.label}
                   </Button>
@@ -207,7 +251,10 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
           </div>
 
           {error ? (
-            <p role="alert" className="text-destructive text-sm">
+            <p
+              role="alert"
+              className="border-destructive/30 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm"
+            >
               {error}
             </p>
           ) : null}
@@ -217,58 +264,99 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
       {digest ? (
         <>
           <Card>
-            <CardHeader>
-              <CardTitle>{digest.date}</CardTitle>
-              <CardDescription>
-                {BUCKETS.reduce((total, bucket) => total + digest.buckets[bucket].length, 0)} issues
-                found.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {BUCKETS.map((bucket) => (
-                <div key={bucket} className="space-y-2">
-                  <h3 className="text-sm font-medium">
-                    {BUCKET_LABELS[bucket]} ({digest.buckets[bucket].length})
-                  </h3>
-                  {digest.buckets[bucket].length === 0 ? (
-                    <p className="text-muted-foreground text-sm">None.</p>
-                  ) : (
-                    <ul className="space-y-1">
-                      {digest.buckets[bucket].map((issue) => (
-                        <li key={issue.key} className="text-sm">
-                          <span className="font-mono text-xs">{issue.key}</span> {issue.summary}
-                          <span className="text-muted-foreground">
-                            {" "}
-                            · {issue.issueType}, {issue.status}
-                            {issue.parent ? ` · under ${issue.parent.key}` : ""}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+            <CardContent className="flex flex-col gap-6 pt-6">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <h2 className="font-heading text-lg font-semibold">{formatDate(digest.date)}</h2>
+                  <p className="text-muted-foreground text-sm">
+                    {total} {total === 1 ? "issue" : "issues"} found
+                  </p>
                 </div>
-              ))}
+                <span className="bg-muted text-muted-foreground rounded-full px-3 py-1 text-xs font-medium tabular-nums">
+                  {total}
+                </span>
+              </div>
+
+              {BUCKETS.map((bucket) => {
+                const issues = digest.buckets[bucket];
+                return (
+                  <section key={bucket} className="space-y-2">
+                    <header className="flex items-center gap-2">
+                      <span className={`size-2 rounded-full ${BUCKET_DOTS[bucket]}`} aria-hidden />
+                      <h3 className="text-sm font-medium">{BUCKET_LABELS[bucket]}</h3>
+                      <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs tabular-nums">
+                        {issues.length}
+                      </span>
+                    </header>
+
+                    {issues.length === 0 ? (
+                      <p className="text-muted-foreground pl-4 text-sm">Nothing here.</p>
+                    ) : (
+                      <ul className="divide-y overflow-hidden rounded-lg border">
+                        {issues.map((issue) => (
+                          <li key={issue.key} className="space-y-1 px-3 py-2">
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">
+                                {issue.key}
+                              </span>
+                              <span className="text-sm">{issue.summary}</span>
+                            </div>
+                            <p className="text-muted-foreground text-xs">
+                              {issue.issueType} · {issue.status}
+                              {issue.parent ? ` · under ${issue.parent.key}` : ""}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                );
+              })}
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
               <CardTitle>Work log text</CardTitle>
+              <CardDescription>
+                Built from the issues above, ready for {formatDate(digest.date)}.
+              </CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <p className="text-sm whitespace-pre-wrap">{digest.text}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" onClick={copy}>
+            <CardContent className="flex flex-col gap-4">
+              <p className="bg-muted/40 rounded-lg border p-4 text-sm leading-6 whitespace-pre-wrap">
+                {digest.text}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" onClick={copy} className="w-full sm:w-auto">
+                  <ClipboardCopyIcon data-icon="inline-start" />
                   Copy
                 </Button>
-                <Button type="button" variant="outline" onClick={load} disabled={loading}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={load}
+                  disabled={loading}
+                  className="w-full sm:w-auto"
+                >
+                  <RotateCcwIcon data-icon="inline-start" />
                   {loading ? "Generating…" : "Regenerate"}
                 </Button>
+                <span className="text-muted-foreground ml-auto text-xs">
+                  {countWords(digest.text)} words
+                </span>
               </div>
             </CardContent>
           </Card>
         </>
-      ) : null}
+      ) : (
+        <Card className="border-dashed">
+          <CardContent className="text-muted-foreground flex flex-col items-center gap-1 py-12 text-center">
+            <CalendarIcon className="mb-1 size-5" />
+            <p className="text-foreground text-sm font-medium">No day loaded yet</p>
+            <p className="text-sm">Choose a date and select Load day to see what moved.</p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
