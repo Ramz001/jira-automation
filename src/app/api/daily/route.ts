@@ -3,9 +3,9 @@ import { ApiError, requireSession, toErrorResponse } from "@/lib/api";
 import {
   EXTRAS,
   buildDigestJql,
+  dedupeBuckets,
   parseDate,
   toIssueRef,
-  withoutKeys,
   type Bucket,
   type IssueRef,
 } from "@/lib/digest";
@@ -71,18 +71,15 @@ export async function POST(request: NextRequest) {
       ),
     );
 
-    const buckets = Object.fromEntries(
+    const found = Object.fromEntries(
       BUCKETS.map((bucket, index) => [
         bucket,
         rows[index].map(toIssueRef).filter((ref): ref is IssueRef => ref !== null),
       ]),
     ) as Record<Bucket, IssueRef[]>;
 
-    // An issue that moved to in progress today also matches "still in progress", so list it once.
-    buckets.inProgress = withoutKeys(
-      buckets.inProgress,
-      new Set(buckets.movedInProgress.map((issue) => issue.key)),
-    );
+    // One issue, one list: dev done wins, then moved to in progress, then in progress.
+    const buckets = dedupeBuckets(found);
 
     const extras = readExtras(body.extras);
     const text = await generateDigest({ date, buckets, extras });

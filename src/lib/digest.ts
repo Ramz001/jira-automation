@@ -149,7 +149,7 @@ export function buildDigestJql(query: DigestQuery): string {
 
   const condition =
     query.bucket === "inProgress"
-      ? `status IN (${quoted.join(", ")})`
+      ? `status WAS IN (${quoted.join(", ")}) ${window}`
       : `(${moved.join(" OR ")})`;
 
   const filters = [`project = ${quote(query.projectKey)}`];
@@ -167,6 +167,24 @@ export function buildDigestJql(query: DigestQuery): string {
  */
 export function withoutKeys(issues: IssueRef[], exclude: Set<string>): IssueRef[] {
   return issues.filter((issue) => !exclude.has(issue.key));
+}
+
+/**
+ * Keeps each issue in one bucket only, in order of importance: dev done, then moved to in
+ * progress, then in progress. An issue that passed through in progress on its way to done is
+ * reported as done.
+ * @param buckets Issues found for the day.
+ * @returns The same buckets with the duplicates removed.
+ */
+export function dedupeBuckets(buckets: Record<Bucket, IssueRef[]>): Record<Bucket, IssueRef[]> {
+  const done = new Set(buckets.devDone.map((issue) => issue.key));
+  const moved = withoutKeys(buckets.movedInProgress, done);
+  const seen = new Set([...done, ...moved.map((issue) => issue.key)]);
+  return {
+    devDone: buckets.devDone,
+    movedInProgress: moved,
+    inProgress: withoutKeys(buckets.inProgress, seen),
+  };
 }
 
 /**

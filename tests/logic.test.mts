@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import {
   buildDigestJql,
+  dedupeBuckets,
   defaultExtras,
   nextDay,
   parseDate,
@@ -117,7 +118,7 @@ test("buildDigestJql quotes statuses and the date window", () => {
   );
 });
 
-test("buildDigestJql uses status IN for the in-progress bucket", () => {
+test("buildDigestJql limits the in-progress bucket to the day", () => {
   const jql = buildDigestJql({
     projectKey: "ABC",
     scope: "",
@@ -128,7 +129,7 @@ test("buildDigestJql uses status IN for the in-progress bucket", () => {
 
   assert.equal(
     jql,
-    'project = "ABC" AND status IN ("In Progress", "In Review") ORDER BY updated DESC',
+    'project = "ABC" AND status WAS IN ("In Progress", "In Review") DURING ("2026-11-20", "2026-11-21") ORDER BY updated DESC',
   );
 });
 
@@ -159,6 +160,34 @@ test("withoutKeys keeps a bucket free of issues listed elsewhere", () => {
   assert.deepEqual(
     remaining.map((issue) => issue.key),
     ["ABC-3"],
+  );
+});
+
+test("dedupeBuckets keeps an issue in the most important bucket only", () => {
+  const issue = (key: string, status: string) => ({ key, summary: key, issueType: "Task", status });
+  const buckets = {
+    devDone: [issue("ABC-1", "At Test"), issue("ABC-2", "At Test")],
+    movedInProgress: [issue("ABC-1", "At Test"), issue("ABC-3", "In Progress")],
+    inProgress: [
+      issue("ABC-1", "At Test"),
+      issue("ABC-3", "In Progress"),
+      issue("ABC-4", "In Progress"),
+    ],
+  };
+
+  const deduped = dedupeBuckets(buckets);
+
+  assert.deepEqual(
+    deduped.devDone.map((item) => item.key),
+    ["ABC-1", "ABC-2"],
+  );
+  assert.deepEqual(
+    deduped.movedInProgress.map((item) => item.key),
+    ["ABC-3"],
+  );
+  assert.deepEqual(
+    deduped.inProgress.map((item) => item.key),
+    ["ABC-4"],
   );
 });
 
