@@ -7,6 +7,7 @@ import {
   nextDay,
   parseDate,
   parseProjectKey,
+  previousDay,
   toIssueRef,
   weekday,
   withoutKeys,
@@ -86,11 +87,18 @@ test("nextDay rolls over months and years", () => {
   assert.equal(nextDay("2028-02-28"), "2028-02-29");
 });
 
-test("the team call starts on only for Monday to Thursday", () => {
+test("previousDay rolls back over months and years", () => {
+  assert.equal(previousDay("2026-11-20"), "2026-11-19");
+  assert.equal(previousDay("2026-12-01"), "2026-11-30");
+  assert.equal(previousDay("2027-01-01"), "2026-12-31");
+  assert.equal(previousDay("2028-03-01"), "2028-02-29");
+});
+
+test("calls start on for the days they usually happen", () => {
   assert.equal(weekday("2026-11-23"), 1); // Monday
-  assert.deepEqual(defaultExtras("2026-11-23"), ["teamCall"]);
-  assert.deepEqual(defaultExtras("2026-11-26"), ["teamCall"]); // Thursday
-  assert.deepEqual(defaultExtras("2026-11-27"), []); // Friday
+  assert.deepEqual(defaultExtras("2026-11-23"), ["clientCall", "teamCall", "devSync"]);
+  assert.deepEqual(defaultExtras("2026-11-26"), ["clientCall", "teamCall", "devSync"]); // Thursday
+  assert.deepEqual(defaultExtras("2026-11-27"), ["teamCall", "devSync"]); // Friday
   assert.deepEqual(defaultExtras("2026-11-28"), []); // Saturday
 });
 

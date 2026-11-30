@@ -19,7 +19,7 @@ const POINTS = [
   {
     Icon: CalendarClockIcon,
     title: "Meetings in one click",
-    text: "Team call, technical call, code review, release, documentation.",
+    text: "Client call, team call, developer sync, CTO technical call, code review, release, documentation.",
   },
   {
     Icon: ClipboardCopyIcon,

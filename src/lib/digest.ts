@@ -1,13 +1,30 @@
 export type Bucket = "devDone" | "movedInProgress" | "inProgress";
 
-export type ExtraId = "teamCall" | "techCall" | "codeReview" | "release" | "docs";
+export type ExtraId =
+  | "clientCall"
+  | "teamCall"
+  | "devSync"
+  | "techCall"
+  | "codeReview"
+  | "release"
+  | "docs";
 
 export type Extra = { id: ExtraId; label: string; text: string };
 
 /** Activities that are not Jira issues but still belong in a work log text. */
 export const EXTRAS: Extra[] = [
-  { id: "teamCall", label: "Team call", text: "Team call (45-90 min)" },
-  { id: "techCall", label: "Technical call", text: "Technical call (1-2 h)" },
+  {
+    id: "clientCall",
+    label: "Client call",
+    text: "Client call with the CEO and CTO, business and feature showcase (30-90 min)",
+  },
+  { id: "teamCall", label: "Team call", text: "Team call, task alignment (30-75 min)" },
+  {
+    id: "devSync",
+    label: "Developer sync",
+    text: "Developer sync on the feature dependency (30-60 min)",
+  },
+  { id: "techCall", label: "CTO technical call", text: "Technical call with the CTO (1 h)" },
   { id: "codeReview", label: "Code review", text: "Code review for the team" },
   { id: "release", label: "Release", text: "Release and deployment checks" },
   { id: "docs", label: "Documentation", text: "Documentation updates" },
@@ -73,6 +90,16 @@ export function nextDay(value: string): string {
 }
 
 /**
+ * Subtracts one calendar day.
+ * @param value Date in `YYYY-MM-DD`.
+ * @returns The previous day, rolling over months and years.
+ */
+export function previousDay(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
+}
+
+/**
  * Weekday of a date, where Monday is 1 and Sunday is 7.
  * @param value Date in `YYYY-MM-DD`.
  * @returns The ISO weekday number.
@@ -84,12 +111,15 @@ export function weekday(value: string): number {
 }
 
 /**
- * Extras that start switched on for a date. The team call runs Monday to Thursday.
+ * Extras that start switched on for a date. The client call runs Monday to Thursday; the team
+ * call and the developer sync run every work day.
  * @param date Date in `YYYY-MM-DD`.
  * @returns The ids that default to on.
  */
 export function defaultExtras(date: string): ExtraId[] {
-  return weekday(date) <= 4 ? ["teamCall"] : [];
+  const day = weekday(date);
+  if (day > 5) return [];
+  return day === 5 ? ["teamCall", "devSync"] : ["clientCall", "teamCall", "devSync"];
 }
 
 /**

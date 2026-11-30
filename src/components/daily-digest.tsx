@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarIcon, ClipboardCopyIcon, RotateCcwIcon } from "lucide-react";
+import {
+  CalendarIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClipboardCopyIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EXTRAS, defaultExtras, type Bucket, type ExtraId, type IssueRef } from "@/lib/digest";
+import { EXTRAS, defaultExtras, nextDay, previousDay, type Bucket, type ExtraId, type IssueRef } from "@/lib/digest";
 
 type Site = { id: string; name: string };
 type Props = { sites: Site[]; activeSiteId: string | null; projectKey: string | null };
@@ -90,6 +96,12 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) setExtras(defaultExtras(value));
   }
 
+  /** Moves the date one day back or forward, keeping the extras in step with the weekday. */
+  function stepDay(offset: -1 | 1) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    chooseDate(offset < 0 ? previousDay(date) : nextDay(date));
+  }
+
   function toggleExtra(id: ExtraId) {
     setExtras((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
@@ -163,14 +175,36 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="digest-date">Date</Label>
-              <Input
-                id="digest-date"
-                type="date"
-                value={date}
-                onChange={(event) => chooseDate(event.target.value)}
-                disabled={loading}
-                className="w-40"
-              />
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  onClick={() => stepDay(-1)}
+                  disabled={loading}
+                  aria-label="Previous day"
+                >
+                  <ChevronLeftIcon />
+                </Button>
+                <Input
+                  id="digest-date"
+                  type="date"
+                  value={date}
+                  onChange={(event) => chooseDate(event.target.value)}
+                  disabled={loading}
+                  className="w-40"
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  onClick={() => stepDay(1)}
+                  disabled={loading}
+                  aria-label="Next day"
+                >
+                  <ChevronRightIcon />
+                </Button>
+              </div>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="digest-project">Project key</Label>
