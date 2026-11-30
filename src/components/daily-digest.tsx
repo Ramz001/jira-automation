@@ -109,6 +109,8 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
       if (!response.ok) throw new Error(data.error ?? "Could not save the project key.");
       setSavedKey(data.projectKey as string);
       setKeyInput(data.projectKey as string);
+      // Results were read with the previous key.
+      setDigest(null);
       toast.success("Project key saved for this browser.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the project key.");
@@ -200,7 +202,11 @@ export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
                 <Label>Jira site</Label>
                 <Select
                   value={siteId}
-                  onValueChange={(value) => setSiteId(String(value))}
+                  onValueChange={(value) => {
+                    setSiteId(String(value));
+                    // Results belong to the site they came from.
+                    setDigest(null);
+                  }}
                   items={sites.map((site) => ({ value: site.id, label: site.name }))}
                 >
                   <SelectTrigger className="w-52">
