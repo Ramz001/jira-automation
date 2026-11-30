@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AppHeader } from "@/components/app-header";
 import { ConnectCard } from "@/components/connect-card";
 import { DailyDigest } from "@/components/daily-digest";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +21,14 @@ async function HomeContent({ searchParams }: Props) {
   const [session, params] = await Promise.all([readSession(), searchParams]);
   const error = typeof params.error === "string" ? params.error : undefined;
 
-  if (!session) return <ConnectCard error={error} />;
-
-  return <DailyDigest sites={session.sites} activeSiteId={session.siteId} />;
+  return (
+    <div className="flex flex-col gap-6">
+      <AppHeader connected={Boolean(session)} />
+      {session ? (
+        <DailyDigest sites={session.sites} activeSiteId={session.siteId} />
+      ) : (
+        <ConnectCard error={error} />
+      )}
+    </div>
+  );
 }
