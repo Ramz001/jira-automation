@@ -19,6 +19,7 @@ export async function readSettings(): Promise<Settings> {
 
 /**
  * Saves the settings for a year. Kept out of the session cookie so signing out keeps them.
+ * Replaces the stored values, so merge with {@link readSettings} before adding a second field.
  * @param settings Values to store.
  */
 export async function writeSettings(settings: Settings): Promise<void> {
@@ -38,5 +39,8 @@ export async function writeSettings(settings: Settings): Promise<void> {
  */
 export async function projectKeyFromSettings(): Promise<string | null> {
   const { projectKey } = await readSettings();
-  return projectKey ?? process.env.JIRA_PROJECT_KEY?.trim() ?? null;
+  if (projectKey) return projectKey;
+
+  const fromEnv = process.env.JIRA_PROJECT_KEY?.trim().toUpperCase();
+  return fromEnv ? fromEnv : null;
 }
