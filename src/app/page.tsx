@@ -3,6 +3,7 @@ import { AppHeader } from "@/components/app-header";
 import { ConnectCard } from "@/components/connect-card";
 import { DailyDigest } from "@/components/daily-digest";
 import { Skeleton } from "@/components/ui/skeleton";
+import { projectKeyFromSettings } from "@/lib/settings";
 import { readSession } from "@/lib/session";
 
 type Props = { searchParams: PageProps<"/">["searchParams"] };
@@ -18,14 +19,22 @@ export default function Home({ searchParams }: Props) {
 }
 
 async function HomeContent({ searchParams }: Props) {
-  const [session, params] = await Promise.all([readSession(), searchParams]);
+  const [session, params, projectKey] = await Promise.all([
+    readSession(),
+    searchParams,
+    projectKeyFromSettings(),
+  ]);
   const error = typeof params.error === "string" ? params.error : undefined;
 
   return (
     <div className="flex flex-col gap-6">
       <AppHeader connected={Boolean(session)} />
       {session ? (
-        <DailyDigest sites={session.sites} activeSiteId={session.siteId} />
+        <DailyDigest
+          sites={session.sites}
+          activeSiteId={session.siteId}
+          projectKey={projectKey}
+        />
       ) : (
         <ConnectCard error={error} />
       )}

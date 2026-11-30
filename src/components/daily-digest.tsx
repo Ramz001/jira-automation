@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { EXTRAS, defaultExtras, type Bucket, type ExtraId, type IssueRef } from "@/lib/digest";
 
 type Site = { id: string; name: string };
-type Props = { sites: Site[]; activeSiteId: string | null };
+type Props = { sites: Site[]; activeSiteId: string | null; projectKey: string | null };
 
 type Digest = {
   date: string;
@@ -41,8 +41,11 @@ function today(): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-export function DailyDigest({ sites, activeSiteId }: Props) {
+export function DailyDigest({ sites, activeSiteId, projectKey }: Props) {
   const [siteId, setSiteId] = useState(activeSiteId ?? sites[0]?.id ?? "");
+  const [savedKey, setSavedKey] = useState(projectKey);
+  const [keyInput, setKeyInput] = useState(projectKey ?? "");
+  const [savingKey, setSavingKey] = useState(false);
   const [date, setDate] = useState(today());
   const [extras, setExtras] = useState<ExtraId[]>(defaultExtras(today()));
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -59,6 +62,27 @@ export function DailyDigest({ sites, activeSiteId }: Props) {
     setExtras((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     );
+  }
+
+  async function saveKey() {
+    setSavingKey(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectKey: keyInput }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error ?? "Could not save the project key.");
+      setSavedKey(data.projectKey as string);
+      setKeyInput(data.projectKey as string);
+      toast.success("Project key saved for this browser.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save the project key.");
+    } finally {
+      setSavingKey(false);
+    }
   }
 
   async function load() {
@@ -111,6 +135,30 @@ export function DailyDigest({ sites, activeSiteId }: Props) {
                 className="w-44"
               />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="digest-project">Project key</Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="digest-project"
+                  value={keyInput}
+                  onChange={(event) => setKeyInput(event.target.value.toUpperCase())}
+                  placeholder="ABC"
+                  maxLength={10}
+                  className="w-28 uppercase"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={saveKey}
+                  disabled={
+                    savingKey || !keyInput.trim() || keyInput.trim().toUpperCase() === savedKey
+                  }
+                >
+                  {savingKey ? "Saving…" : "Save"}
+                </Button>
+              </div>
+            </div>
             {sites.length > 1 ? (
               <div className="space-y-1.5">
                 <Label>Jira site</Label>
@@ -132,7 +180,7 @@ export function DailyDigest({ sites, activeSiteId }: Props) {
                 </Select>
               </div>
             ) : null}
-            <Button type="button" onClick={load} disabled={loading}>
+            <Button type="button" onClick={load} disabled={loading || !savedKey}>
               {loading ? "Loading…" : digest ? "Reload day" : "Load day"}
             </Button>
           </div>

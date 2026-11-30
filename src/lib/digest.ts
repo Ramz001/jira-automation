@@ -30,6 +30,17 @@ export type DigestQuery = {
 };
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9_]{1,9}$/;
+
+/**
+ * Validates and normalises a Jira project key.
+ * @param value Candidate key such as `ABC`.
+ * @returns The upper case key, or null when the shape is wrong.
+ */
+export function parseProjectKey(value: string): string | null {
+  const key = value.trim().toUpperCase();
+  return PROJECT_KEY_PATTERN.test(key) ? key : null;
+}
 
 /**
  * Validates a `YYYY-MM-DD` date.

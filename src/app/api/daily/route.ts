@@ -11,6 +11,7 @@ import {
 } from "@/lib/digest";
 import { searchIssues } from "@/lib/jira";
 import { generateDigest } from "@/lib/openrouter";
+import { projectKeyFromSettings } from "@/lib/settings";
 
 const BUCKETS: Bucket[] = ["devDone", "movedInProgress", "inProgress"];
 
@@ -52,9 +53,9 @@ export async function POST(request: NextRequest) {
     const date = typeof body.date === "string" ? parseDate(body.date) : null;
     if (!date) throw new ApiError(400, "Choose a date such as 2026-11-20.");
 
-    const projectKey = process.env.JIRA_PROJECT_KEY?.trim();
+    const projectKey = await projectKeyFromSettings();
     if (!projectKey) {
-      throw new ApiError(500, "Set JIRA_PROJECT_KEY in .env.local to the project key.");
+      throw new ApiError(400, "Save the project key first; this browser remembers it.");
     }
     const scope = process.env.JIRA_SCOPE_JQL?.trim() || "assignee = currentUser()";
 

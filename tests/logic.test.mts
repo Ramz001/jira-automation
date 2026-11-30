@@ -6,6 +6,7 @@ import {
   defaultExtras,
   nextDay,
   parseDate,
+  parseProjectKey,
   toIssueRef,
   weekday,
   withoutKeys,
@@ -151,6 +152,15 @@ test("withoutKeys keeps a bucket free of issues listed elsewhere", () => {
     remaining.map((issue) => issue.key),
     ["ABC-3"],
   );
+});
+
+test("parseProjectKey normalises and rejects bad shapes", () => {
+  assert.equal(parseProjectKey(" abc "), "ABC");
+  assert.equal(parseProjectKey("SDPVUE"), "SDPVUE");
+  assert.equal(parseProjectKey("A"), null);
+  assert.equal(parseProjectKey("1ABC"), null);
+  assert.equal(parseProjectKey("AB C"), null);
+  assert.equal(parseProjectKey("ABCDEFGHIJK"), null);
 });
 
 test("toIssueRef keeps the subtask parent", () => {
